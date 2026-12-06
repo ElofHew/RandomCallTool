@@ -25,13 +25,13 @@
 
 ; ----------------------------- 版本 / 常量 ----------------------------------
 ; 升级版本时，主要改这里（版本号同时写进安装包资源、注册表、输出文件名）
-!define VER            "2.7.2-beta"
+!define VER            "2.8"
 !define PRODUCT_NAME   "随机抽取工具"
 !define PUBLISHER      "Dan_Evan"
 !define SETUP_BASENAME "RandomCallTool_Setup"
 !define WEB_SITE       "https://rct.danevan.top"
 ; 「应用和功能」里显示的程序体积（KB），约等于 dist 总大小，版本变化时顺手更新
-!define EST_SIZE_KB    28800
+!define EST_SIZE_KB    30900
 ; 注册表卸载项路径
 !define UNINST_KEY     "Software\Microsoft\Windows\CurrentVersion\Uninstall\RandomCallTool"
 ; 开始菜单程序组文件夹名（与原 SFX、remove.exe 的清理目标一致）
