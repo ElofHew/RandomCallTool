@@ -1,10 +1,9 @@
 """通用对话框：文本输入、关于窗口和项目链接。"""
-import os
 import webbrowser
 import tkinter as tk
 from tkinter import simpledialog
 from core.logman import rctlog
-from core.info import github, gitee, official_website, res_path, rct_icon_path
+from core.info import github, gitee, official_website, rct_icon_path
 from core.platutils import set_window_icon
 
 

@@ -90,8 +90,6 @@ class TrayIcon:
     # ── 菜单 ──
 
     def _build_menu(self):
-        from core import floatball
-
         def checked_ball(item):
             return bool(ConfigManager().get("floatball_enabled", True))
 

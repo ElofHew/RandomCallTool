@@ -2,7 +2,6 @@
 import os
 import logging
 from logging.handlers import TimedRotatingFileHandler
-from time import strftime
 from core.info import rct_log_path, rct_appname
 
 default_log_path = "logs"
