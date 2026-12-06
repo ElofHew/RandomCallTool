@@ -207,3 +207,5 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+#  WorkBuddy 工作区数据（本地记录，不纳入版本管理）
+.workbuddy/
