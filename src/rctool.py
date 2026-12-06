@@ -104,7 +104,7 @@ class Main:
             rctlog.warning(f"自动检测更新失败（静默）: {e}")
 
     def _show_docs_reminder(self):
-        """启动后按配置提醒查阅官网文档"""
+        """启动后按配置提醒查阅官网文档（只提醒一次）"""
         if not self.config.get("welcome_guide", True):
             return
         if messagebox.askyesno(
@@ -115,7 +115,9 @@ class Main:
             parent=self.root,
         ):
             webbrowser.open(f"{official_website}/docs/")
-            ConfigManager().set("welcome_guide", False)
+        # 无论是否打开都标记为已提醒，避免每次启动重复弹窗；
+        # 之后仍可通过「帮助 → 使用说明」随时打开文档
+        ConfigManager().set("welcome_guide", False)
 
     def _show_update_prompt(self, source, accept_preview=False):
         """检测到新版本时弹窗"""

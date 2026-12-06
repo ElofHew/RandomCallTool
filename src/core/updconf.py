@@ -20,6 +20,7 @@ RES_PATH = os.path.join(PROGRAM_ROOT, "res", "icon") if getattr(sys, "frozen", F
 # 元数据
 VERSION = ""
 VERCODE = 0
+VERDATE = ""
 try:
     from core.info import rct_version, rct_vercode, rct_date
     VERSION = rct_version

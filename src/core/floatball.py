@@ -357,6 +357,15 @@ class FloatBall:
     # ── 数量与抽取 ──
 
     def _group_total(self):
+        """当前组总数：优先取主界面「样本总数」的实时值，其次取配置默认值"""
+        tab = getattr(self.app, "call_tab", None) if self.app else None
+        if tab is not None:
+            try:
+                total = int(tab.total_entry.get())
+                if 0 < total <= 26:
+                    return total
+            except (ValueError, TypeError, AttributeError):
+                pass
         total = ConfigManager().get("rct_group_total", 9)
         return total if 0 < total <= 26 else 9
 

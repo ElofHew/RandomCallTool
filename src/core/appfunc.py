@@ -1,7 +1,6 @@
 """主应用功能：菜单、快捷键和通用操作入口。"""
 import os
 import webbrowser
-from time import strftime
 import tkinter as tk
 from tkinter import ttk, messagebox
 from core.platutils import run_process
@@ -255,19 +254,23 @@ class ApplicationFunctions:
                                "确定要清除历史日志文件吗？\n\n今天的日志会保留。"):
             try:
                 keep = f"{rct_appname}.log"          # 当前活动日志，保留
-                prefix = f"{rct_appname}."           # 归档日志前缀，如 RandomCallTool.
                 removed = []
 
                 for file in os.listdir(rct_log_path):
                     if file == keep:
                         continue
-                    # 只处理本程序的归档日志：<appname>.<date>.log
-                    if file.startswith(prefix) and file.endswith(".log"):
-                        try:
-                            os.remove(os.path.join(rct_log_path, file))
-                            removed.append(file)
-                        except OSError as e:
-                            rctlog.warning(f"删除日志文件失败：{file} - {e}")
+                    # 只处理本程序的日志：兼容新归档名 <appname>.<date>.log
+                    # 与旧归档名 <appname>-<date>.log
+                    if not file.endswith(".log"):
+                        continue
+                    if not (file.startswith(f"{rct_appname}.")
+                            or file.startswith(f"{rct_appname}-")):
+                        continue
+                    try:
+                        os.remove(os.path.join(rct_log_path, file))
+                        removed.append(file)
+                    except OSError as e:
+                        rctlog.warning(f"删除日志文件失败：{file} - {e}")
 
                 rctlog.info(f"日志文件已清除，共删除 {len(removed)} 个归档文件")
                 messagebox.showinfo("清除成功", "历史日志文件已清除。")

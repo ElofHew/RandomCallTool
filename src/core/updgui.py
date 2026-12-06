@@ -234,7 +234,18 @@ class UpdateApp:
     # ==============================
 
     def _show_result(self, result):
-        self._progress.stop()
+        # 检测期间用户可能已关闭窗口，此时进度条已被销毁
+        progress = getattr(self, "_progress", None)
+        if self._widget_alive(progress):
+            try:
+                progress.stop()
+            except tk.TclError:
+                pass
+        try:
+            if not self.root.winfo_exists():
+                return
+        except tk.TclError:
+            return
         self.result = result
         self._clear()
         main = tk.Frame(self.root, bg="#f0f4ff")

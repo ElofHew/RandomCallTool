@@ -21,8 +21,13 @@ TEXT_ENCODINGS = ("utf-8", "utf-8-sig", "gbk", "gb2312", "gb18030")
 
 
 def normalize_name(name, limit=MAX_NAME_LEN):
-    """去掉首尾空白，并把过长的名字截断到 limit 个字符"""
+    """去掉首尾空白，并把过长的名字截断到 limit 个字符
+
+    limit 为 None 时不截断，仅去空白（用于检查名字是否超长）。
+    """
     text = str(name).strip()
+    if limit is None:
+        return text
     return text[:limit] if len(text) > limit else text
 
 
@@ -54,11 +59,11 @@ def read_text_file(path, max_bytes=MAX_FILE_BYTES):
                              "所有候选编码均无法解码")
 
 
-def parse_names(text, limit=MAX_NAMES):
+def parse_names(text, limit=MAX_NAMES, name_limit=MAX_NAME_LEN):
     """把名单文本解析为名字列表
 
     按行切分，行内再按逗号 / 分号（含中文全角）/ 顿号 / 制表符切分；去空白与空项，
-    名字统一截断到 MAX_NAME_LEN，最多返回 limit 个名字。
+    名字统一截断到 MAX_NAME_LEN（name_limit=None 时不截断），最多返回 limit 个名字。
     """
     names = []
     # 一次切分：任一分隔符（半角/全角逗号、分号、顿号、制表符）都算分隔
@@ -68,7 +73,7 @@ def parse_names(text, limit=MAX_NAMES):
         if not line:
             continue
         for part in re.split(sep_pattern, line):
-            name = normalize_name(part)
+            name = normalize_name(part, name_limit)
             if not name:
                 continue
             names.append(name)
@@ -307,8 +312,8 @@ class SampleLibrary:
             raise ValueError("文件中没有可用的名单数据")
 
         # 用不截断的解析结果判断是否真的发生了截断 / 超长，避免恰好等于上限时误报
-        content_names = parse_names(content, limit=10 ** 9)
-        raw_name_parts = content_names
+        raw_name_parts = parse_names(content, limit=10 ** 9, name_limit=None)
+        content_names = raw_name_parts
 
         notes = []
         if truncated:
