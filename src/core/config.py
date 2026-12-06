@@ -5,6 +5,23 @@ import threading
 from core.logman import rctlog
 from core.info import rct_config_path
 
+def coerce_int(value, default, minimum=None, maximum=None):
+    """把配置值宽松转换为整数
+
+    配置文件被手工改动或来自旧版本时可能出现字符串 / None 等异常值，
+    这里统一退回默认值，并按可选的上下限裁剪，避免界面层直接崩溃。
+    """
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        num = default
+    if minimum is not None and num < minimum:
+        num = minimum
+    if maximum is not None and num > maximum:
+        num = maximum
+    return num
+
+
 class ConfigManager:
     """单例配置管理器。"""
     _instance = None

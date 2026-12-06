@@ -6,23 +6,32 @@ import tkinter as tk
 import tkinter.font as tkFont
 from tkinter import ttk, messagebox, filedialog
 
-# 抽取结果超过该数量时，提醒中省略多余项并强制保存完整结果
-OVERSIZED_LIMIT = 10
 from core.logman import rctlog
-from core.config import ConfigManager
+from core.config import ConfigManager, coerce_int
 from core import islandmq
 from core import tray
 from core import autostart
 from core.notify import notify_result
-from core.info import work_path, rct_rcplist_path, rct_version, document_path, rct_history_path
+from core.info import (work_path, rct_rcplist_path, rct_version, document_path,
+                       rct_history_path, rct_icon_path)
 from core.fileman import (SampleLibrary, SaveResult, base64decode,
                           read_text_file, parse_names, MAX_FILE_BYTES, MAX_NAMES)
 from core.historyman import append as history_append, clear_files as history_clear_files
 from core.sampler import SmartSampler
-from core.platutils import open_file_or_dir
+from core.platutils import open_file_or_dir, set_window_icon
 from core.dialog import AboutWindow, load_about_info, ask_string
-from core.info import rct_icon_path
-from core.platutils import set_window_icon
+
+# 抽取结果超过该数量时，提醒中省略多余项并强制保存完整结果
+OVERSIZED_LIMIT = 10
+
+
+def clamp_sampler_mode(value):
+    """把抽样模式规范为 0/1/2，非法值退回基本抽样"""
+    try:
+        idx = int(value)
+    except (TypeError, ValueError):
+        return SmartSampler.MODE_BASIC
+    return idx if idx in SmartSampler.MODE_NAMES else SmartSampler.MODE_BASIC
 
 
 class ConfigWindow:
@@ -163,7 +172,7 @@ class ConfigWindow:
         f2.pack(fill="x", **pad)
         tk.Label(f2, text="历史记录条数：", width=15, anchor="w").pack(side="left")
         self.history_var = tk.StringVar(
-            value=str(self.config.get("max_history_items", 10)))
+            value=str(coerce_int(self.config.get("max_history_items", 10), 10, 5, 30)))
         tk.Spinbox(f2, textvariable=self.history_var, from_=5, to=30,
                    increment=5, state="readonly", width=8).pack(side="left")
 
@@ -206,7 +215,7 @@ class ConfigWindow:
         f1.pack(fill="x", **pad, pady=(10, 4))
         tk.Label(f1, text="抽样模式：", width=15, anchor="w").pack(side="left")
         self.sampler_mode_var = tk.IntVar(
-            value=self.config.get("sampler_mode", 1))
+            value=clamp_sampler_mode(self.config.get("sampler_mode", 1)))
         for i, name in enumerate(["基本抽样", "智能抽样", "高级抽样"]):
             tk.Radiobutton(f1, text=name, variable=self.sampler_mode_var,
                            value=i).pack(side="left", padx=1)
@@ -1049,7 +1058,8 @@ class BaseTab:
         self.history.insert(0, item)
         self.history_listbox.insert(0, item)
         
-        max_history = ConfigManager().get("max_history_items", 10)
+        max_history = coerce_int(
+            ConfigManager().get("max_history_items", 10), 10, 1, 1000)
         if len(self.history) > max_history:
             self.history = self.history[:max_history]
             self.history_listbox.delete(max_history, tk.END)
@@ -1225,10 +1235,13 @@ class RandomCallTab(BaseTab):
         super().__init__(parent, "随机抽取")
         self._start_args = start_args
         config = ConfigManager()
-        self.mode_var = tk.StringVar(value=config.get("rct_default_mode", "person"))
+        default_mode = config.get("rct_default_mode", "person")
+        if default_mode not in ("person", "group"):
+            default_mode = "person"
+        self.mode_var = tk.StringVar(value=default_mode)
         self.mode_var.trace_add("write", self._on_mode_changed)
 
-        sampler_mode = config.get("sampler_mode", 0)
+        sampler_mode = clamp_sampler_mode(config.get("sampler_mode", 0))
         # 「记忆次数」以高级抽取配置（adv_smart_memory_count）为准，兼容旧的 smart_window
         smart_window = config.get("adv_smart_memory_count",
                                   config.get("smart_window", 3))
@@ -1353,8 +1366,7 @@ class RandomCallTab(BaseTab):
             ).pack(side="left", padx=5)
 
         config = ConfigManager()
-        rcg_total = config.get("rct_group_total", 9)
-        rcg_total = rcg_total if 0 < rcg_total <= 26 else 9
+        rcg_total = coerce_int(config.get("rct_group_total", 9), 9, 1, 26)
 
         row = tk.Frame(self.group_frame)
         row.pack(pady=5)
@@ -1382,17 +1394,19 @@ class RandomCallTab(BaseTab):
             inner_top, values=list(range(1, 11)), width=5, state="readonly",
         )
         self.choice_entry.pack(side="left", padx=5)
-        self.choice_entry.set(str(config.get("rct_choice_default", 1)))
+        self.choice_entry.set(str(coerce_int(
+            config.get("rct_choice_default", 1), 1, 1, 50)))
 
         tk.Label(inner_top, text="抽样模式：").pack(side="left", padx=(10, 0))
-        self.sampler_mode_var = tk.IntVar(value=config.get("sampler_mode", 0))
+        # 以 sampler 当前模式为准，避免界面显示与运行态不一致
+        self.sampler_mode_var = tk.IntVar(value=self.sampler.mode)
         self.sampler_mode_combo = ttk.Combobox(
             inner_top,
             values=["基本抽样", "智能抽样", "高级抽样"],
             state="readonly", width=12,
         )
         self.sampler_mode_combo.pack(side="left", padx=5)
-        self.sampler_mode_combo.set(SmartSampler.MODE_NAMES[self.sampler_mode_var.get()])
+        self.sampler_mode_combo.set(SmartSampler.MODE_NAMES[self.sampler.mode])
         self.sampler_mode_combo.bind("<<ComboboxSelected>>", self._on_sampler_mode_change)
 
         # 根据当前模式初始化按钮文字/状态
@@ -1482,6 +1496,13 @@ class RandomCallTab(BaseTab):
     #  模式切换
     # ══════════════════════════════════════════════════════════
 
+    def _choice_value(self):
+        """读取「抽取数量」当前值，非法时返回 None"""
+        try:
+            return int(self.choice_entry.get())
+        except (ValueError, TypeError):
+            return None
+
     def _on_mode_changed(self, *_):
         """mode_var 变化时触发"""
         self._switch_mode()
@@ -1502,8 +1523,8 @@ class RandomCallTab(BaseTab):
             # 恢复抽取数量范围为样本数量
             if self.names:
                 self.choice_entry["values"] = list(range(1, len(self.names) + 1))
-                cur = self.choice_entry.get()
-                if cur and int(cur) > len(self.names):
+                cur = self._choice_value()
+                if cur is not None and cur > len(self.names):
                     self.choice_entry.set("1")
             else:
                 self.choice_entry["values"] = list(range(1, 11))
@@ -1513,13 +1534,14 @@ class RandomCallTab(BaseTab):
             # 恢复抽取数量范围为组选取数量（与抽人一致：保留当前值，仅在超范围时收窄）
             try:
                 total = int(self.total_entry.get())
-                self.choice_entry["values"] = list(range(1, min(total + 1, 27)))
-                cur = self.choice_entry.get()
-                if not cur or int(cur) > total:
-                    self.choice_entry.set(str(min(
-                        ConfigManager().get("rct_choice_default", 3), total)))
-            except ValueError:
-                pass
+            except (ValueError, TypeError):
+                return
+            self.choice_entry["values"] = list(range(1, min(total + 1, 27)))
+            cur = self._choice_value()
+            if cur is None or cur > total:
+                default_k = coerce_int(
+                    ConfigManager().get("rct_choice_default", 3), 3, 1, 26)
+                self.choice_entry.set(str(min(default_k, total)))
 
     def _on_total_change(self, event):
         """组总数变化时更新操作框的选取数量"""
@@ -1529,10 +1551,10 @@ class RandomCallTab(BaseTab):
                 mx = min(total, 26)
                 if self.mode_var.get() == "group":
                     self.choice_entry["values"] = list(range(1, mx + 1))
-                    cur = self.choice_entry.get()
-                    if cur and int(cur) > mx:
+                    cur = self._choice_value()
+                    if cur is not None and cur > mx:
                         self.choice_entry.set(str(min(3, mx)))
-        except ValueError:
+        except (ValueError, TypeError):
             pass
 
     # ══════════════════════════════════════════════════════════
@@ -1658,8 +1680,9 @@ class RandomCallTab(BaseTab):
 
         def _on_mousewheel(event):
             canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-        canvas.bind_all("<MouseWheel>", _on_mousewheel)
-        # WM_DELETE_WINDOW 在下方 _prompt_and_close 中设置
+        # 绑定到本窗口而非 bind_all：事件会从子控件冒泡到所属 Toplevel，
+        # 既能整窗滚动，又不会影响其它已打开窗口的滚轮
+        win.bind("<MouseWheel>", _on_mousewheel)
 
         # 为每个项目创建权重输入框
         weight_vars = {}
@@ -1754,7 +1777,6 @@ class RandomCallTab(BaseTab):
             rctlog.info(
                 f"权重已更新 ({len(weight_vars)} 项), 权重启用={self._weight_enabled()}")
             messagebox.showinfo("保存成功", "权重已保存。")
-            canvas.unbind_all("<MouseWheel>")
             win.destroy()
 
         def _prompt_and_close():
@@ -1762,7 +1784,6 @@ class RandomCallTab(BaseTab):
                 if messagebox.askyesno("权重已更改", "权重已修改但尚未保存，是否立即应用？"):
                     save_weights()
                     return
-            canvas.unbind_all("<MouseWheel>")
             win.destroy()
 
         btn_frame = tk.Frame(win)
@@ -2062,16 +2083,24 @@ class RandomCallTab(BaseTab):
 
     def reload_current_file(self):
         """重新加载当前文件"""
-        if self.current_file and os.path.exists(self.current_file):
-            names, extra = self._load_names_from_file(self.current_file)
-            if names:
-                self.names = names
-                self.sampler.reset_no_replace_pool()
-                self._apply_start_args()
-                msg = f"已重新加载，共 {len(names)} 个名字。"
-                if extra:
-                    msg += "\n" + "\n".join(extra)
-                messagebox.showinfo("加载成功", msg)
+        if not self.current_file:
+            messagebox.showwarning(
+                "尚未加载样本", "当前还没有加载任何样本，请先选择文件或从样本库加载。")
+            return
+        if not os.path.exists(self.current_file):
+            messagebox.showwarning(
+                "文件不存在",
+                f"当前样本文件已不存在，无法重新加载：\n{self.current_file}")
+            return
+        names, extra = self._load_names_from_file(self.current_file)
+        if names:
+            self.names = names
+            self.sampler.reset_no_replace_pool()
+            self._apply_start_args()
+            msg = f"已重新加载，共 {len(names)} 个名字。"
+            if extra:
+                msg += "\n" + "\n".join(extra)
+            messagebox.showinfo("加载成功", msg)
 
     def load_from_library(self):
         """从样本库选择样本加载"""
@@ -2339,7 +2368,8 @@ class RandomCallTab(BaseTab):
         except Exception as e:
             rctlog.warning(f"[随机抽取] 写入历史记录文件失败: {e}")
 
-        max_items = ConfigManager().get("max_history_items", 10)
+        max_items = coerce_int(
+            ConfigManager().get("max_history_items", 10), 10, 1, 1000)
         if len(self.history) > max_items:
             self.history = self.history[:max_items]
 
@@ -2469,8 +2499,10 @@ class RandomCallTab(BaseTab):
         msg = self._prompt_save_message()
         if msg is None:
             return  # 用户取消
-        class_name = "RandomPerson" if self.mode_var.get() == "person" else "RandomGroup"
-        prefix = "随机抽人" if self.mode_var.get() == "person" else "随机抽组"
+        # 以记录本身的类型为准：抽完组后切到抽人再保存，仍应按抽组保存
+        is_person = entry.get("mode") == "person"
+        class_name = "RandomPerson" if is_person else "RandomGroup"
+        prefix = "随机抽人" if is_person else "随机抽组"
         SaveResult().save_result(
             class_name, prefix, entry["items"], msg,
             custom_timestamp=entry["timestamp"],
@@ -2569,13 +2601,13 @@ class AdvancedConfigWindow:
 
         def _on_mousewheel(event):
             canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-        canvas.bind_all("<MouseWheel>", _on_mousewheel)
+        # 绑定到本窗口而非 bind_all：不影响其它已打开窗口的滚轮
+        self.win.bind("<MouseWheel>", _on_mousewheel)
         def _prompt_close():
             if self._collect_config() != self._init_config and not self._applied:
                 if messagebox.askyesno("配置已更改", "高级抽取配置已修改但尚未保存，是否立即应用？"):
                     self._apply()
                     return
-            canvas.unbind_all("<MouseWheel>")
             self.win.destroy()
         self.win.protocol("WM_DELETE_WINDOW", _prompt_close)
 
@@ -2839,7 +2871,8 @@ class AdvancedConfigWindow:
                 elif isinstance(child, tk.Radiobutton):
                     child.config(state=state)
                 elif isinstance(child, tk.Spinbox):
-                    child.config(state=state)
+                    # Spinbox 原本是 readonly，重新启用时也要还原为只读，避免可随意输入
+                    child.config(state="readonly" if state == "normal" else state)
                 elif isinstance(child, tk.Label):
                     pass  # Label 无所谓
                 else:
